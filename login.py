@@ -228,6 +228,8 @@ class PayPayCardMemberStatementMonthlyPage:
         """
         await self._navigate_to_month(year, month)
         page = self._browser.page
+        # The CSV link only exists in the DOM once this menu is opened.
+        await page.get_by_role("button", name="明細出力").click()
         href = await page.get_by_role("link", name="CSVをダウンロードする").get_attribute("href")
         if href is None:
             msg = "CSVをダウンロードする link has no href."
