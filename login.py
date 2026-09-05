@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import expect
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from playwrightscraping.async_api import ScrapingBrowser
 
 
@@ -36,6 +35,17 @@ class YahooLoginPage:
 
     async def login_by_sms(self, state: State) -> None:
         """Perform Yahoo login via SMS one-time code and save the resulting session state."""
+        page = self._browser.page
+        try:
+            await self._run_login_by_sms_steps(state)
+        except PlaywrightTimeoutError:
+            # The login form's exact structure (e.g. the alternate-login dialog's
+            # markup) is only known from screenshots so far; capture the real DOM
+            # on failure instead of guessing further from another screenshot.
+            Path("failed-login-state.html").write_text(await page.content(), encoding="utf-8")
+            raise
+
+    async def _run_login_by_sms_steps(self, state: State) -> None:
         page = self._browser.page
         await page.goto(self.URL)
         await self._solve_captcha_if_present()
