@@ -42,25 +42,35 @@ class YahooLoginPage:
         loop = asyncio.get_running_loop()
         user_name = await loop.run_in_executor(None, input, "Enter your Yahoo username: ")
         await page.get_by_placeholder("携帯電話番号/メールアドレス/ID").fill(user_name)
+        await self._dismiss_alternate_login_dialog_if_present()
         await page.get_by_role("button", name="次へ").click()
         with contextlib.suppress(PlaywrightTimeoutError):
             other_methods = page.get_by_role("button", name="他の方法でログイン")
             await other_methods.wait_for(state="visible", timeout=10000)
+            await self._dismiss_alternate_login_dialog_if_present()
             await other_methods.click()
             # Reason: Requirement.
             one_time_code_sms = page.get_by_role("button", name="確認コード（SMS）")  # noqa: RUF001
             await one_time_code_sms.wait_for(state="visible", timeout=10000)
+            await self._dismiss_alternate_login_dialog_if_present()
             await one_time_code_sms.click()
         send_button = page.get_by_role("button", name="確認コードを送信")
         with contextlib.suppress(PlaywrightTimeoutError):
             await send_button.wait_for(state="visible", timeout=10000)
+            await self._dismiss_alternate_login_dialog_if_present()
             await send_button.click()
         await page.wait_for_selector("//input[@placeholder='確認コード']", timeout=10000)
         loop = asyncio.get_running_loop()
         one_time_code = await loop.run_in_executor(None, input, "Enter the one-time code sent to your phone: ")
         await page.get_by_placeholder("確認コード").fill(one_time_code)
+        await self._dismiss_alternate_login_dialog_if_present()
         await page.get_by_role("button", name="ログイン", exact=True).click()
         await page.wait_for_url(lambda url: "login.yahoo.co.jp" not in url, timeout=30000)
+        # Leaving login.yahoo.co.jp doesn't guarantee success — a wrong CAPTCHA answer
+        # or OTP can still land on a non-login-domain error/landing page. Capture the
+        # result so a silently-failed login is visible instead of only surfacing later
+        # as an unexplained "not logged in" failure on a completely different page.
+        await page.screenshot(path="post-login.png")
         await state.save(self._browser)
 
     async def _solve_captcha_if_present(self) -> None:
@@ -88,6 +98,22 @@ class YahooLoginPage:
             await captcha_input.fill(answer)
             await page.get_by_role("button", name="続ける").click()
             await captcha_input.wait_for(state="hidden", timeout=10000)
+
+    async def _dismiss_alternate_login_dialog_if_present(self) -> None:
+        """Dismiss Yahoo's "他の方法でログイン" (try another way) dialog if it appears.
+
+        This dialog can pop up unpredictably at more than one step of the login flow
+        — observed both after idling on the OTP-entry screen and before the "send
+        code" button is clicked — and its own "他の方法でログイン" heading collides in
+        text with a same-named button elsewhere in the flow that must still be
+        clicked, so this only matches the dialog's heading role, not that button.
+        """
+        page = self._browser.page
+        dialog_heading = page.get_by_role("heading", name="他の方法でログイン")
+        with contextlib.suppress(PlaywrightTimeoutError):
+            await dialog_heading.wait_for(state="visible", timeout=3000)
+            await page.keyboard.press("Escape")
+            await dialog_heading.wait_for(state="hidden", timeout=5000)
 
 
 class YahooPasskeyPage:
