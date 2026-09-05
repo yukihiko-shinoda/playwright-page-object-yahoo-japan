@@ -38,6 +38,7 @@ class YahooLoginPage:
         """Perform Yahoo login via SMS one-time code and save the resulting session state."""
         page = self._browser.page
         await page.goto(self.URL)
+        await self._solve_captcha_if_present()
         loop = asyncio.get_running_loop()
         user_name = await loop.run_in_executor(None, input, "Enter your Yahoo username: ")
         await page.get_by_placeholder("携帯電話番号/メールアドレス/ID").fill(user_name)
@@ -61,6 +62,32 @@ class YahooLoginPage:
         await page.get_by_role("button", name="ログイン", exact=True).click()
         await page.wait_for_url(lambda url: "login.yahoo.co.jp" not in url, timeout=30000)
         await state.save(self._browser)
+
+    async def _solve_captcha_if_present(self) -> None:
+        """Solve Yahoo's image CAPTCHA if it appears, by asking a human to read it.
+
+        Headless Chromium is a bot signal Yahoo sometimes challenges before showing
+        the login form. Automatically solving the CAPTCHA (e.g. via OCR) would defeat
+        its purpose; instead a screenshot is saved for a human to read and type back.
+        """
+        page = self._browser.page
+        captcha_input = page.get_by_placeholder("表示されている文字を入力してください。")
+        with contextlib.suppress(PlaywrightTimeoutError):
+            await captcha_input.wait_for(state="visible", timeout=5000)
+            # The input becomes visible before the challenge image itself finishes
+            # loading; without this, the screenshot below can capture a blank image.
+            with contextlib.suppress(PlaywrightTimeoutError):
+                await page.wait_for_load_state("networkidle", timeout=10000)
+            await page.screenshot(path="yahoo-captcha.png")
+            loop = asyncio.get_running_loop()
+            answer = await loop.run_in_executor(
+                None,
+                input,
+                "Yahoo showed a CAPTCHA. Check yahoo-captcha.png and type the characters shown: ",
+            )
+            await captcha_input.fill(answer)
+            await page.get_by_role("button", name="続ける").click()
+            await captcha_input.wait_for(state="hidden", timeout=10000)
 
 
 class YahooPasskeyPage:
