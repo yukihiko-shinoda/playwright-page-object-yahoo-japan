@@ -193,8 +193,7 @@ class PayPayCardMemberStatementMonthlyPage:
     def __init__(self, browser: ScrapingBrowser) -> None:
         self._browser = browser
 
-    async def get_payment_amount(self, year: str, month: str) -> tuple[str, int]:
-        """Return the status chip text and confirmed payment amount for the given year and month."""
+    async def _navigate_to_month(self, year: str, month: str) -> None:
         page = self._browser.page
         await page.goto(f"{self.URL}?targetYm={year}{month}")
         # goto() may return mid-auth-redirect (Yahoo OAuth); wait until the browser is back on the statement page
@@ -207,9 +206,33 @@ class PayPayCardMemberStatementMonthlyPage:
         await expect(using_card).to_be_visible(timeout=10000)  # 5000 wasn't enough in Lambda function
         await expect(using_card).to_have_text("PayPayカード")
 
+    async def get_payment_amount(self, year: str, month: str) -> tuple[str, int]:
+        """Return the status chip text and confirmed payment amount for the given year and month."""
+        await self._navigate_to_month(year, month)
+        page = self._browser.page
         statement_summary_price = page.locator("//div[contains(@class, '_StatementSummary__price')]")
         status_chip_locator = statement_summary_price.locator("//span[contains(@class, '_StatusChip__chip')]")
         price_locator = statement_summary_price.locator("//p[contains(@class, '_StatementSummary__price--text')]")
         status_chip = (await status_chip_locator.inner_text()).strip()
         statement_summary_price_text = (await price_locator.inner_text()).strip()
         return status_chip, int(statement_summary_price_text.replace(",", "").replace("円", "").strip())
+
+    async def download_csv_file(self, year: str, month: str) -> Path:
+        """Download the usage detail CSV for the given year and month and return its saved path.
+
+        The "CSVをダウンロードする" link's href points straight at a signed, one-time
+        download URL (`/redirector/usage/download/{year}{month}?credential=...`) and
+        opens in a new tab (`target="_blank"`). Rather than clicking it and juggling
+        that new tab/download event, fetch the href directly through the page's
+        already-authenticated request context.
+        """
+        await self._navigate_to_month(year, month)
+        page = self._browser.page
+        href = await page.get_by_role("link", name="CSVをダウンロードする").get_attribute("href")
+        if href is None:
+            msg = "CSVをダウンロードする link has no href."
+            raise RuntimeError(msg)
+        response = await page.request.get(href)
+        file_path = Path(f"paypay-card-{year}{month}.csv")
+        file_path.write_bytes(await response.body())
+        return file_path
