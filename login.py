@@ -80,6 +80,7 @@ class YahooLoginPage:
         await page.get_by_placeholder("確認コード").fill(one_time_code)
         await self._dismiss_alternate_login_dialog_if_present()
         await page.get_by_role("button", name="ログイン", exact=True).click()
+        await self._solve_additional_question_if_present()
         await page.wait_for_url(lambda url: "login.yahoo.co.jp" not in url, timeout=30000)
         # Leaving login.yahoo.co.jp doesn't guarantee success — a wrong CAPTCHA answer
         # or OTP can still land on a non-login-domain error/landing page. Capture the
@@ -113,6 +114,26 @@ class YahooLoginPage:
             await captcha_input.fill(answer)
             await page.get_by_role("button", name="続ける").click()
             await captcha_input.wait_for(state="hidden", timeout=10000)
+
+    async def _solve_additional_question_if_present(self) -> None:
+        """Handle Yahoo's post-login email verification step if it appears.
+
+        Yahoo can require a second one-time code — sent by email this time — as an
+        extra device/IP risk check even after the SMS OTP already succeeded.
+        """
+        page = self._browser.page
+        with contextlib.suppress(PlaywrightTimeoutError):
+            await page.wait_for_url("**/additional-question**", timeout=10000)
+            code_input = page.get_by_placeholder("例：123456")
+            await code_input.wait_for(state="visible", timeout=10000)
+            loop = asyncio.get_running_loop()
+            code = await loop.run_in_executor(
+                None,
+                input,
+                "Yahoo sent an additional verification code to your email. Enter it: ",
+            )
+            await code_input.fill(code)
+            await page.get_by_role("button", name="認証する").click()
 
     async def _dismiss_alternate_login_dialog_if_present(self) -> None:
         """Dismiss Yahoo's "他の方法でログイン" (try another way) dialog if it appears.
