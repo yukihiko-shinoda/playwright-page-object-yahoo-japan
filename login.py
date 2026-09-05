@@ -52,22 +52,27 @@ class YahooLoginPage:
         loop = asyncio.get_running_loop()
         user_name = await loop.run_in_executor(None, input, "Enter your Yahoo username: ")
         await page.get_by_placeholder("携帯電話番号/メールアドレス/ID").fill(user_name)
-        await self._dismiss_alternate_login_dialog_if_present()
         await page.get_by_role("button", name="次へ").click()
-        with contextlib.suppress(PlaywrightTimeoutError):
-            other_methods = page.get_by_role("button", name="他の方法でログイン")
-            await other_methods.wait_for(state="visible", timeout=10000)
-            await self._dismiss_alternate_login_dialog_if_present()
-            await other_methods.click()
-            # Reason: Requirement.
-            one_time_code_sms = page.get_by_role("button", name="確認コード（SMS）")  # noqa: RUF001
-            await one_time_code_sms.wait_for(state="visible", timeout=10000)
-            await self._dismiss_alternate_login_dialog_if_present()
-            await one_time_code_sms.click()
         send_button = page.get_by_role("button", name="確認コードを送信")
+        # "他の方法でログイン" already lands directly on the SMS-send screen for some
+        # accounts; only detour through it when the send button isn't already there.
+        # Its dialog only offers "パスキー" / "ログイン方法を再設定" here, not SMS — an
+        # older UI variant apparently offered a "確認コード（SMS）" option in it, but
+        # clicking through when unneeded just leaves that dialog open, blocking the
+        # send button underneath.
+        with contextlib.suppress(PlaywrightTimeoutError):
+            await send_button.wait_for(state="visible", timeout=3000)
+        if not await send_button.is_visible():
+            with contextlib.suppress(PlaywrightTimeoutError):
+                other_methods = page.get_by_role("button", name="他の方法でログイン")
+                await other_methods.wait_for(state="visible", timeout=10000)
+                await other_methods.click()
+                # Reason: Requirement.
+                one_time_code_sms = page.get_by_role("button", name="確認コード（SMS）")  # noqa: RUF001
+                await one_time_code_sms.wait_for(state="visible", timeout=10000)
+                await one_time_code_sms.click()
         with contextlib.suppress(PlaywrightTimeoutError):
             await send_button.wait_for(state="visible", timeout=10000)
-            await self._dismiss_alternate_login_dialog_if_present()
             await send_button.click()
         await page.wait_for_selector("//input[@placeholder='確認コード']", timeout=10000)
         loop = asyncio.get_running_loop()
@@ -112,17 +117,16 @@ class YahooLoginPage:
     async def _dismiss_alternate_login_dialog_if_present(self) -> None:
         """Dismiss Yahoo's "他の方法でログイン" (try another way) dialog if it appears.
 
-        This dialog can pop up unpredictably at more than one step of the login flow
-        — observed both after idling on the OTP-entry screen and before the "send
-        code" button is clicked — and its own "他の方法でログイン" heading collides in
-        text with a same-named button elsewhere in the flow that must still be
-        clicked, so this only matches the dialog's heading role, not that button.
+        Observed appearing spontaneously while idling on the OTP-entry screen (e.g.
+        while waiting on human input), covering the login button underneath. Clicks
+        the dialog's own "閉じる" (close) button rather than pressing Escape, which
+        didn't reliably close this Radix-based dialog.
         """
         page = self._browser.page
         dialog_heading = page.get_by_role("heading", name="他の方法でログイン")
         with contextlib.suppress(PlaywrightTimeoutError):
             await dialog_heading.wait_for(state="visible", timeout=3000)
-            await page.keyboard.press("Escape")
+            await page.get_by_role("button", name="閉じる").click()
             await dialog_heading.wait_for(state="hidden", timeout=5000)
 
 
