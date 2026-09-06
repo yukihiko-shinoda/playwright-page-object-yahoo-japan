@@ -92,9 +92,9 @@ class YahooLoginPage:
     async def _solve_captcha_if_present(self) -> None:
         """Solve Yahoo's image CAPTCHA if it appears, by asking a human to read it.
 
-        Headless Chromium is a bot signal Yahoo sometimes challenges before showing
-        the login form. Automatically solving the CAPTCHA (e.g. via OCR) would defeat
-        its purpose; instead a screenshot is saved for a human to read and type back.
+        Headless Chromium is a bot signal Yahoo sometimes challenges before showing the login form. Automatically
+        solving the CAPTCHA (e.g. via OCR) would defeat its purpose; instead a screenshot is saved for a human to read
+        and type back.
         """
         page = self._browser.page
         captcha_input = page.get_by_placeholder("表示されている文字を入力してください。")
@@ -118,8 +118,8 @@ class YahooLoginPage:
     async def _solve_additional_question_if_present(self) -> None:
         """Handle Yahoo's post-login email verification step if it appears.
 
-        Yahoo can require a second one-time code — sent by email this time — as an
-        extra device/IP risk check even after the SMS OTP already succeeded.
+        Yahoo can require a second one-time code — sent by email this time — as an extra device/IP risk check even
+        after the SMS OTP already succeeded.
         """
         page = self._browser.page
         with contextlib.suppress(PlaywrightTimeoutError):
@@ -138,10 +138,9 @@ class YahooLoginPage:
     async def _dismiss_alternate_login_dialog_if_present(self) -> None:
         """Dismiss Yahoo's "他の方法でログイン" (try another way) dialog if it appears.
 
-        Observed appearing spontaneously while idling on the OTP-entry screen (e.g.
-        while waiting on human input), covering the login button underneath. Clicks
-        the dialog's own "閉じる" (close) button rather than pressing Escape, which
-        didn't reliably close this Radix-based dialog.
+        Observed appearing spontaneously while idling on the OTP-entry screen (e.g. while waiting on human input),
+        covering the login button underneath. Clicks the dialog's own "閉じる" (close) button rather than pressing Escape,
+        which didn't reliably close this Radix-based dialog.
         """
         page = self._browser.page
         dialog_heading = page.get_by_role("heading", name="他の方法でログイン")
