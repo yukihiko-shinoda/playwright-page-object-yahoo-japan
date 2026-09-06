@@ -30,8 +30,9 @@ class YahooLoginPage:
 
     URL = "https://login.yahoo.co.jp/config/login"
 
-    def __init__(self, browser: ScrapingBrowser) -> None:
+    def __init__(self, browser: ScrapingBrowser, *, output_dir: str = ".") -> None:
         self._browser = browser
+        self._output_dir = Path(output_dir)
 
     async def login_by_sms(self, state: State) -> None:
         """Perform Yahoo login via SMS one-time code and save the resulting session state."""
@@ -42,7 +43,7 @@ class YahooLoginPage:
             # The login form's exact structure (e.g. the alternate-login dialog's
             # markup) is only known from screenshots so far; capture the real DOM
             # on failure instead of guessing further from another screenshot.
-            Path("failed-login-state.html").write_text(await page.content(), encoding="utf-8")
+            (self._output_dir / "failed-login-state.html").write_text(await page.content(), encoding="utf-8")
             raise
 
     async def _run_login_by_sms_steps(self, state: State) -> None:
@@ -86,7 +87,7 @@ class YahooLoginPage:
         # or OTP can still land on a non-login-domain error/landing page. Capture the
         # result so a silently-failed login is visible instead of only surfacing later
         # as an unexplained "not logged in" failure on a completely different page.
-        await page.screenshot(path="post-login.png")
+        await page.screenshot(path=self._output_dir / "post-login.png")
         await state.save(self._browser)
 
     async def _solve_captcha_if_present(self) -> None:
@@ -104,12 +105,13 @@ class YahooLoginPage:
             # loading; without this, the screenshot below can capture a blank image.
             with contextlib.suppress(PlaywrightTimeoutError):
                 await page.wait_for_load_state("networkidle", timeout=10000)
-            await page.screenshot(path="yahoo-captcha.png")
+            captcha_screenshot_path = self._output_dir / "yahoo-captcha.png"
+            await page.screenshot(path=captcha_screenshot_path)
             loop = asyncio.get_running_loop()
             answer = await loop.run_in_executor(
                 None,
                 input,
-                "Yahoo showed a CAPTCHA. Check yahoo-captcha.png and type the characters shown: ",
+                f"Yahoo showed a CAPTCHA. Check {captcha_screenshot_path} and type the characters shown: ",
             )
             await captcha_input.fill(answer)
             await page.get_by_role("button", name="続ける").click()
@@ -155,15 +157,16 @@ class YahooPasskeyPage:
 
     URL = "https://account.edit.yahoo.co.jp/authdevice"
 
-    def __init__(self, browser: ScrapingBrowser) -> None:
+    def __init__(self, browser: ScrapingBrowser, *, output_dir: str = ".") -> None:
         self._browser = browser
+        self._output_dir = Path(output_dir)
 
     async def add_passkey(self) -> None:
         page = self._browser.page
         await page.goto(self.URL)
         await page.get_by_role("button", name="パスキーを追加").click()
         await page.wait_for_timeout(10000)
-        await page.screenshot(path="logged_in.png")
+        await page.screenshot(path=self._output_dir / "logged_in.png")
 
 
 class YahooPayPayBalancePage:
@@ -189,8 +192,9 @@ class PayPayCardMemberStatementMonthlyPage:
     URL = "https://www.paypay-card.co.jp/member/statement/monthly"
     URL_API = "https://ext-api.paypay-card.co.jp/external/v2/settlement/summary"
 
-    def __init__(self, browser: ScrapingBrowser) -> None:
+    def __init__(self, browser: ScrapingBrowser, *, output_dir: str = ".") -> None:
         self._browser = browser
+        self._output_dir = Path(output_dir)
 
     async def _navigate_to_month(self, year: str, month: str) -> None:
         page = self._browser.page
@@ -234,6 +238,6 @@ class PayPayCardMemberStatementMonthlyPage:
             msg = "CSVをダウンロードする link has no href."
             raise RuntimeError(msg)
         response = await page.request.get(href)
-        file_path = Path(f"paypay-card-{year}{month}.csv")
+        file_path = self._output_dir / f"paypay-card-{year}{month}.csv"
         file_path.write_bytes(await response.body())
         return file_path
