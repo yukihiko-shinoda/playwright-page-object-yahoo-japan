@@ -71,7 +71,7 @@ class YahooLoginPage:
                 await other_methods.wait_for(state="visible", timeout=10000)
                 await other_methods.click()
                 # Reason: Requirement.
-                one_time_code_sms = page.get_by_role("button", name="確認コード（SMS）")  # noqa: RUF001
+                one_time_code_sms = page.get_by_role("button", name="確認コード（SMS）")
                 await one_time_code_sms.wait_for(state="visible", timeout=10000)
                 await one_time_code_sms.click()
         with contextlib.suppress(PlaywrightTimeoutError):
