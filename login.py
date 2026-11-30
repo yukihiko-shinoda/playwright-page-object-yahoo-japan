@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Yukihiko Shinoda
+# SPDX-License-Identifier: MIT
 """The module for Yahoo Japan login and balance retrieval."""
 
 from __future__ import annotations
